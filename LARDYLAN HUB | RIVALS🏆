@@ -1,0 +1,691 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+local ParentGui = (gethui and gethui()) or game:GetService("CoreGui")
+
+local VALID_KEY = "LARDYLAN_4567HOURS"
+local DURATION_SECONDS = 24 * 60 * 60
+local SAVE_FILE = "LardylanRivals_Key24h.json"
+
+local function loadSavedKey()
+	if isfile and readfile and isfile(SAVE_FILE) then
+		local ok, data = pcall(function()
+			return HttpService:JSONDecode(readfile(SAVE_FILE))
+		end)
+		if ok and type(data) == "table" and data.key and data.expiresAt then
+			if os.time() < data.expiresAt and data.key == VALID_KEY then
+				return true, data.expiresAt - os.time()
+			elseif os.time() >= data.expiresAt then
+				if delfile then
+					pcall(delfile, SAVE_FILE)
+				end
+			end
+		end
+	end
+	return false, 0
+end
+
+local function saveKey24h(keyText)
+	local payload = {
+		key = keyText,
+		expiresAt = os.time() + DURATION_SECONDS
+	}
+	if writefile then
+		pcall(writefile, SAVE_FILE, HttpService:JSONEncode(payload))
+	end
+end
+
+local function formatTimeLeft(sec)
+	sec = math.max(0, math.floor(sec))
+	local h = math.floor(sec / 3600)
+	local m = math.floor((sec % 3600) / 60)
+	local s = sec % 60
+	return string.format("%02dh %02dm %02ds", h, m, s)
+end
+
+local KeyGui = Instance.new("ScreenGui")
+KeyGui.Name = "LardylanKeySystem"
+KeyGui.ResetOnSpawn = false
+KeyGui.Parent = ParentGui
+
+local Card = Instance.new("Frame")
+Card.Size = UDim2.new(0, 340, 0, 210)
+Card.Position = UDim2.new(0.5, -170, 0.5, -105)
+Card.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+Card.BorderSizePixel = 0
+Card.Parent = KeyGui
+
+local CardCorner = Instance.new("UICorner")
+CardCorner.CornerRadius = UDim.new(0, 12)
+CardCorner.Parent = Card
+
+local CardStroke = Instance.new("UIStroke")
+CardStroke.Color = Color3.fromRGB(90, 95, 255)
+CardStroke.Thickness = 1.5
+CardStroke.Parent = Card
+
+local TitleLbl = Instance.new("TextLabel")
+TitleLbl.Size = UDim2.new(1, -24, 0, 32)
+TitleLbl.Position = UDim2.new(0, 12, 0, 10)
+TitleLbl.BackgroundTransparency = 1
+TitleLbl.Text = "LARDYLAN HUB | KEY 24H"
+TitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLbl.Font = Enum.Font.GothamBold
+TitleLbl.TextSize = 16
+TitleLbl.Parent = Card
+
+local KeyBox = Instance.new("TextBox")
+KeyBox.Size = UDim2.new(1, -28, 0, 38)
+KeyBox.Position = UDim2.new(0, 14, 0, 52)
+KeyBox.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+KeyBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+KeyBox.PlaceholderText = "Escribe o edita la Key aqui..."
+KeyBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 170)
+KeyBox.Text = VALID_KEY
+KeyBox.ClearTextOnFocus = false
+KeyBox.Font = Enum.Font.Gotham
+KeyBox.TextSize = 14
+KeyBox.Parent = Card
+
+local BoxCorner = Instance.new("UICorner")
+BoxCorner.CornerRadius = UDim.new(0, 8)
+BoxCorner.Parent = KeyBox
+
+local StatusLbl = Instance.new("TextLabel")
+StatusLbl.Size = UDim2.new(1, -28, 0, 24)
+StatusLbl.Position = UDim2.new(0, 14, 0, 96)
+StatusLbl.BackgroundTransparency = 1
+StatusLbl.Text = "Key valida por 24 horas en tiempo real"
+StatusLbl.TextColor3 = Color3.fromRGB(190, 195, 220)
+StatusLbl.Font = Enum.Font.Gotham
+StatusLbl.TextSize = 12
+StatusLbl.Parent = Card
+
+local VerifyBtn = Instance.new("TextButton")
+VerifyBtn.Size = UDim2.new(1, -28, 0, 40)
+VerifyBtn.Position = UDim2.new(0, 14, 0, 130)
+VerifyBtn.BackgroundColor3 = Color3.fromRGB(85, 90, 250)
+VerifyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+VerifyBtn.Text = "VERIFICAR KEY"
+VerifyBtn.Font = Enum.Font.GothamBold
+VerifyBtn.TextSize = 14
+VerifyBtn.Parent = Card
+
+local BtnCorner = Instance.new("UICorner")
+BtnCorner.CornerRadius = UDim.new(0, 8)
+BtnCorner.Parent = VerifyBtn
+
+local EditHintLbl = Instance.new("TextLabel")
+EditHintLbl.Size = UDim2.new(1, -28, 0, 20)
+EditHintLbl.Position = UDim2.new(0, 14, 0, 178)
+EditHintLbl.BackgroundTransparency = 1
+EditHintLbl.Text = "Edita VALID_KEY arriba o escribe directo en la caja"
+EditHintLbl.TextColor3 = Color3.fromRGB(130, 135, 160)
+EditHintLbl.Font = Enum.Font.Gotham
+EditHintLbl.TextSize = 11
+EditHintLbl.Parent = Card
+
+local function start24hWatchdog()
+	task.spawn(function()
+		while true do
+			local ok, remaining = loadSavedKey()
+			if not ok or remaining <= 0 then
+				getgenv().LardylanKeyUnlocked = false
+				if getgenv().LardylanMainGui then
+					getgenv().LardylanMainGui:Destroy()
+					getgenv().LardylanMainGui = nil
+				end
+				if delfile and isfile and isfile(SAVE_FILE) then
+					pcall(delfile, SAVE_FILE)
+				end
+				KeyGui.Enabled = true
+				StatusLbl.Text = "La Key de 24h expiro. Ingresala nuevamente."
+				StatusLbl.TextColor3 = Color3.fromRGB(255, 95, 95)
+				break
+			end
+			task.wait(1)
+		end
+	end)
+end
+
+local function grantAccess(remSeconds)
+	getgenv().LardylanKeyUnlocked = true
+	StatusLbl.Text = "Key activa (" .. formatTimeLeft(remSeconds) .. " restantes)"
+	StatusLbl.TextColor3 = Color3.fromRGB(95, 255, 150)
+	local closeTween = TweenService:Create(Card, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0.5, -170, 0.6, -105)
+	})
+	closeTween:Play()
+	task.wait(0.35)
+	KeyGui.Enabled = false
+	start24hWatchdog()
+	if getgenv().LaunchLardylanHub then
+		getgenv().LaunchLardylanHub()
+	end
+end
+
+VerifyBtn.MouseButton1Click:Connect(function()
+	local entered = KeyBox.Text:gsub("^%s*(.-)%s*$", "%1")
+	if entered == VALID_KEY then
+		saveKey24h(entered)
+		grantAccess(DURATION_SECONDS)
+	else
+		StatusLbl.Text = "Key incorrecta. Usa: " .. VALID_KEY
+		StatusLbl.TextColor3 = Color3.fromRGB(255, 95, 95)
+	end
+end)
+
+local alreadyValid, leftSec = loadSavedKey()
+if alreadyValid then
+	grantAccess(leftSec)
+end
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local ParentGui = (gethui and gethui()) or game:GetService("CoreGui")
+
+local function buildHub()
+	if getgenv().LardylanMainGui then
+		getgenv().LardylanMainGui:Destroy()
+	end
+
+	local ScreenGui = Instance.new("ScreenGui")
+	ScreenGui.Name = "LardylanRivalsHub"
+	ScreenGui.ResetOnSpawn = false
+	ScreenGui.Parent = ParentGui
+	getgenv().LardylanMainGui = ScreenGui
+
+	local HEADER_H = 40
+	local EXPANDED_H = 430
+	local PANEL_W = 330
+
+	local MainFrame = Instance.new("Frame")
+	MainFrame.Size = UDim2.new(0, PANEL_W, 0, EXPANDED_H)
+	MainFrame.Position = UDim2.new(0.5, -PANEL_W / 2, 0.5, -EXPANDED_H / 2)
+	MainFrame.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
+	MainFrame.BorderSizePixel = 0
+	MainFrame.ClipsDescendants = true
+	MainFrame.Active = true
+	MainFrame.Draggable = true
+	MainFrame.Parent = ScreenGui
+
+	local MainCorner = Instance.new("UICorner")
+	MainCorner.CornerRadius = UDim.new(0, 10)
+	MainCorner.Parent = MainFrame
+
+	local MainStroke = Instance.new("UIStroke")
+	MainStroke.Color = Color3.fromRGB(255, 195, 40)
+	MainStroke.Thickness = 1.5
+	MainStroke.Parent = MainFrame
+
+	local TopBar = Instance.new("Frame")
+	TopBar.Size = UDim2.new(1, 0, 0, HEADER_H)
+	TopBar.Position = UDim2.new(0, 0, 0, 0)
+	TopBar.BackgroundColor3 = Color3.fromRGB(24, 24, 34)
+	TopBar.BorderSizePixel = 0
+	TopBar.Parent = MainFrame
+
+	local TopCorner = Instance.new("UICorner")
+	TopCorner.CornerRadius = UDim.new(0, 10)
+	TopCorner.Parent = TopBar
+
+	local HubTitle = Instance.new("TextLabel")
+	HubTitle.Size = UDim2.new(1, -54, 1, 0)
+	HubTitle.Position = UDim2.new(0, 12, 0, 0)
+	HubTitle.BackgroundTransparency = 1
+	HubTitle.Text = "LARDYLAN HUB | RIVALS🏆"
+	HubTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	HubTitle.TextXAlignment = Enum.TextXAlignment.Left
+	HubTitle.Font = Enum.Font.GothamBold
+	HubTitle.TextSize = 14
+	HubTitle.Parent = TopBar
+
+	local ToggleBtn = Instance.new("TextButton")
+	ToggleBtn.Size = UDim2.new(0, 30, 0, 28)
+	ToggleBtn.Position = UDim2.new(1, -38, 0.5, -14)
+	ToggleBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 56)
+	ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	ToggleBtn.Text = "-"
+	ToggleBtn.Font = Enum.Font.GothamBold
+	ToggleBtn.TextSize = 18
+	ToggleBtn.Parent = TopBar
+
+	local ToggleCorner = Instance.new("UICorner")
+	ToggleCorner.CornerRadius = UDim.new(0, 6)
+	ToggleCorner.Parent = ToggleBtn
+
+	local BodyScroll = Instance.new("ScrollingFrame")
+	BodyScroll.Size = UDim2.new(1, -12, 1, -(HEADER_H + 10))
+	BodyScroll.Position = UDim2.new(0, 6, 0, HEADER_H + 5)
+	BodyScroll.BackgroundTransparency = 1
+	BodyScroll.BorderSizePixel = 0
+	BodyScroll.ScrollBarThickness = 4
+	BodyScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	BodyScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	BodyScroll.Parent = MainFrame
+
+	local ListLayout = Instance.new("UIListLayout")
+	ListLayout.Padding = UDim.new(0, 8)
+	ListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	ListLayout.Parent = BodyScroll
+
+	local isMinimized = false
+	local slowTweenInfo = TweenInfo.new(0.85, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+
+	ToggleBtn.MouseButton1Click:Connect(function()
+		isMinimized = not isMinimized
+		if isMinimized then
+			ToggleBtn.Text = "+"
+			local tween = TweenService:Create(MainFrame, slowTweenInfo, {
+				Size = UDim2.new(0, PANEL_W, 0, HEADER_H)
+			})
+			tween:Play()
+		else
+			ToggleBtn.Text = "-"
+			local tween = TweenService:Create(MainFrame, slowTweenInfo, {
+				Size = UDim2.new(0, PANEL_W, 0, EXPANDED_H)
+			})
+			tween:Play()
+		end
+	end)
+
+	local orderCounter = 0
+	local function nextOrder()
+		orderCounter += 1
+		return orderCounter
+	end
+
+	local function createCollapsibleSection(sectionTitle)
+		local secContainer = Instance.new("Frame")
+		secContainer.Size = UDim2.new(1, 0, 0, 32)
+		secContainer.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
+		secContainer.BorderSizePixel = 0
+		secContainer.ClipsDescendants = true
+		secContainer.LayoutOrder = nextOrder()
+		secContainer.Parent = BodyScroll
+
+		local secCorner = Instance.new("UICorner")
+		secCorner.CornerRadius = UDim.new(0, 8)
+		secCorner.Parent = secContainer
+
+		local headerBtn = Instance.new("TextButton")
+		headerBtn.Size = UDim2.new(1, 0, 0, 32)
+		headerBtn.Position = UDim2.new(0, 0, 0, 0)
+		headerBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 42)
+		headerBtn.BorderSizePixel = 0
+		headerBtn.Text = "v  " .. sectionTitle
+		headerBtn.TextColor3 = Color3.fromRGB(255, 215, 90)
+		headerBtn.TextXAlignment = Enum.TextXAlignment.Left
+		headerBtn.Font = Enum.Font.GothamBold
+		headerBtn.TextSize = 13
+		headerBtn.Parent = secContainer
+
+		local headerPad = Instance.new("UIPadding")
+		headerPad.PaddingLeft = UDim.new(0, 10)
+		headerPad.Parent = headerBtn
+
+		local headerCorner = Instance.new("UICorner")
+		headerCorner.CornerRadius = UDim.new(0, 8)
+		headerCorner.Parent = headerBtn
+
+		local contentFrame = Instance.new("Frame")
+		contentFrame.Size = UDim2.new(1, -12, 0, 0)
+		contentFrame.Position = UDim2.new(0, 6, 0, 38)
+		contentFrame.BackgroundTransparency = 1
+		contentFrame.AutomaticSize = Enum.AutomaticSize.Y
+		contentFrame.Parent = secContainer
+
+		local innerLayout = Instance.new("UIListLayout")
+		innerLayout.Padding = UDim.new(0, 6)
+		innerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		innerLayout.Parent = contentFrame
+
+		local expanded = true
+		local function refreshHeight()
+			local contentH = innerLayout.AbsoluteContentSize.Y
+			if expanded then
+				secContainer.Size = UDim2.new(1, 0, 0, 42 + contentH)
+				headerBtn.Text = "v  " .. sectionTitle
+			else
+				secContainer.Size = UDim2.new(1, 0, 0, 32)
+				headerBtn.Text = ">  " .. sectionTitle
+			end
+		end
+
+		innerLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(refreshHeight)
+		headerBtn.MouseButton1Click:Connect(function()
+			expanded = not expanded
+			refreshHeight()
+		end)
+
+		task.defer(refreshHeight)
+		return contentFrame
+	end
+
+	local function addToggle(parent, labelText, initialState, onChanged)
+		local state = initialState or false
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, 0, 0, 32)
+		btn.BackgroundColor3 = state and Color3.fromRGB(55, 145, 85) or Color3.fromRGB(36, 36, 48)
+		btn.BorderSizePixel = 0
+		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		btn.Font = Enum.Font.GothamSemibold
+		btn.TextSize = 12
+		btn.Parent = parent
+
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 6)
+		c.Parent = btn
+
+		local function updateText()
+			btn.Text = labelText .. ": " .. (state and "ON" or "OFF")
+			btn.BackgroundColor3 = state and Color3.fromRGB(55, 145, 85) or Color3.fromRGB(36, 36, 48)
+		end
+		updateText()
+
+		btn.MouseButton1Click:Connect(function()
+			state = not state
+			updateText()
+			if onChanged then
+				onChanged(state)
+			end
+		end)
+	end
+
+	local function addSlider(parent, labelText, minVal, maxVal, stepVal, defaultVal, onChanged)
+		local currentVal = defaultVal
+		local frame = Instance.new("Frame")
+		frame.Size = UDim2.new(1, 0, 0, 44)
+		frame.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+		frame.BorderSizePixel = 0
+		frame.Parent = parent
+
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 6)
+		c.Parent = frame
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -16, 0, 18)
+		lbl.Position = UDim2.new(0, 8, 0, 3)
+		lbl.BackgroundTransparency = 1
+		lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Font = Enum.Font.Gotham
+		lbl.TextSize = 12
+		lbl.Parent = frame
+
+		local barBg = Instance.new("Frame")
+		barBg.Size = UDim2.new(1, -16, 0, 10)
+		barBg.Position = UDim2.new(0, 8, 0, 26)
+		barBg.BackgroundColor3 = Color3.fromRGB(55, 55, 72)
+		barBg.BorderSizePixel = 0
+		barBg.Parent = frame
+
+		local barCorner = Instance.new("UICorner")
+		barCorner.CornerRadius = UDim.new(1, 0)
+		barCorner.Parent = barBg
+
+		local barFill = Instance.new("Frame")
+		barFill.Size = UDim2.new(math.clamp((currentVal - minVal) / (maxVal - minVal), 0, 1), 0, 1, 0)
+		barFill.BackgroundColor3 = Color3.fromRGB(100, 130, 255)
+		barFill.BorderSizePixel = 0
+		barFill.Parent = barBg
+
+		local fillCorner = Instance.new("UICorner")
+		fillCorner.CornerRadius = UDim.new(1, 0)
+		fillCorner.Parent = barFill
+
+		local function refreshLabel()
+			lbl.Text = labelText .. ": " .. tostring(currentVal)
+		end
+		refreshLabel()
+
+		local dragging = false
+		local function applyInput(inputPosX)
+			local rel = math.clamp((inputPosX - barBg.AbsolutePosition.X) / math.max(1, barBg.AbsoluteSize.X), 0, 1)
+			local raw = minVal + rel * (maxVal - minVal)
+			local snapped = math.floor((raw / stepVal) + 0.5) * stepVal
+			snapped = math.clamp(snapped, minVal, maxVal)
+			currentVal = snapped
+			barFill.Size = UDim2.new((currentVal - minVal) / (maxVal - minVal), 0, 1, 0)
+			refreshLabel()
+			if onChanged then
+				onChanged(currentVal)
+			end
+		end
+
+		barBg.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				applyInput(input.Position.X)
+			end
+		end)
+
+		UIS.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				applyInput(input.Position.X)
+			end
+		end)
+
+		UIS.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = false
+			end
+		end)
+	end
+
+	local function addActionButton(parent, labelText, onClick)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(1, 0, 0, 34)
+		btn.BackgroundColor3 = Color3.fromRGB(200, 130, 30)
+		btn.BorderSizePixel = 0
+		btn.Text = labelText
+		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 12
+		btn.Parent = parent
+
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, 6)
+		c.Parent = btn
+
+		btn.MouseButton1Click:Connect(function()
+			if onClick then
+				onClick()
+			end
+		end)
+	end
+
+	local function isEnemy(plr)
+		if not plr or plr == LocalPlayer then return false end
+		local myT = LocalPlayer:GetAttribute("TeamID")
+		local thrT = plr:GetAttribute("TeamID")
+		if myT ~= nil and thrT ~= nil then return tostring(myT) ~= tostring(thrT) end
+		if LocalPlayer.Team and plr.Team then return LocalPlayer.Team ~= plr.Team end
+		return true
+	end
+
+	local function getValidHead(char)
+		local head = char:FindFirstChild("Head")
+		if not head then return nil end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = {LocalPlayer.Character, Camera}
+		local result = workspace:Raycast(Camera.CFrame.Position, (head.Position - Camera.CFrame.Position).Unit * 1000, params)
+		return (result == nil or result.Instance:IsDescendantOf(char)) and head or nil
+	end
+
+	local PlayerSec = createCollapsibleSection("Player - Movement Mods")
+	local flying, infiniteJump, noclip = false, false, false
+
+	local function Fly()
+		local char = LocalPlayer.Character
+		if not char then return end
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		local bv = Instance.new("BodyVelocity", hrp)
+		bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+		while flying do
+			local move = Vector3.zero
+			if UIS:IsKeyDown(Enum.KeyCode.W) then move += Camera.CFrame.LookVector end
+			if UIS:IsKeyDown(Enum.KeyCode.S) then move -= Camera.CFrame.LookVector end
+			if UIS:IsKeyDown(Enum.KeyCode.A) then move -= Camera.CFrame.RightVector end
+			if UIS:IsKeyDown(Enum.KeyCode.D) then move += Camera.CFrame.RightVector end
+			if UIS:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0, 1, 0) end
+			if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0, 1, 0) end
+			bv.Velocity = move * 60
+			task.wait()
+		end
+		bv:Destroy()
+	end
+
+	UIS.JumpRequest:Connect(function() if infiniteJump then local h = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") if h then h:ChangeState("Jumping") end end end)
+	RunService.Stepped:Connect(function() if noclip and LocalPlayer.Character then for _, v in pairs(LocalPlayer.Character:GetDescendants()) do if v:IsA("BasePart") then v.CanCollide = false end end end end)
+
+	addToggle(PlayerSec, "Fly", false, function(v) flying = v if v then task.spawn(Fly) end end)
+	addToggle(PlayerSec, "Infinite Jump", false, function(v) infiniteJump = v end)
+	addToggle(PlayerSec, "Noclip", false, function(v) noclip = v end)
+	addSlider(PlayerSec, "WalkSpeed", 16, 200, 1, 16, function(v) if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then LocalPlayer.Character.Humanoid.WalkSpeed = v end end)
+
+	local CombatSec = createCollapsibleSection("Combat - Targeting & FOV")
+	local maxDistance = 500
+	getgenv().SilentAimEnabled = false
+	getgenv().SoftLockEnabled = false
+	local fovEnabled = false
+	local calculatedRadius = 180
+
+	addToggle(CombatSec, "Silent Aim (Full Range)", false, function(v) getgenv().SilentAimEnabled = v end)
+	addToggle(CombatSec, "Soft Lock (FOV Only)", false, function(v) getgenv().SoftLockEnabled = v end)
+	addSlider(CombatSec, "Max Distance", 100, 2000, 50, 500, function(v) maxDistance = v end)
+	addToggle(CombatSec, "Show FOV Circle", false, function(v) fovEnabled = v end)
+	addSlider(CombatSec, "FOV Level (1-10)", 1, 10, 1, 3, function(v) calculatedRadius = v * 60 end)
+
+	local mainGui = Instance.new("ScreenGui", ParentGui)
+	mainGui.IgnoreGuiInset = true
+	local fovCircle = Instance.new("Frame", mainGui)
+	local stroke = Instance.new("UIStroke", fovCircle)
+	local corner = Instance.new("UICorner", fovCircle)
+	fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+	fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+	fovCircle.BackgroundTransparency = 1
+	stroke.Thickness = 2
+	corner.CornerRadius = UDim.new(1, 0)
+
+	local ESPSec = createCollapsibleSection("ESP - Visuals")
+	local chamsEnabled, tracersEnabled = false, false
+	local tracers = {}
+
+	addToggle(ESPSec, "Enemy Chams", false, function(v) chamsEnabled = v end)
+	addToggle(ESPSec, "Crosshair Tracers (Torso)", false, function(v) tracersEnabled = v end)
+
+	local function createTracer(plr)
+		local l = Drawing.new("Line")
+		l.Thickness = 1.5
+		l.Transparency = 1
+		l.Visible = false
+		tracers[plr] = l
+	end
+	for _, p in pairs(Players:GetPlayers()) do if p ~= LocalPlayer then createTracer(p) end end
+	Players.PlayerAdded:Connect(createTracer)
+
+	local activeTargetPos = nil
+
+	RunService.RenderStepped:Connect(function()
+		local rgb = Color3.fromHSV((tick() % 5) / 5, 1, 1)
+		local screenCenter = Camera.ViewportSize / 2
+
+		fovCircle.Visible = fovEnabled
+		if fovEnabled then
+			fovCircle.Size = UDim2.new(0, calculatedRadius * 2, 0, calculatedRadius * 2)
+			stroke.Color = rgb
+		end
+
+		local bestHead = nil
+		local shortestDist = 9e9
+
+		for _, plr in pairs(Players:GetPlayers()) do
+			local tracer = tracers[plr]
+			local char = plr.Character
+			if char and isEnemy(plr) then
+				local head = char:FindFirstChild("Head")
+				local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
+				local highlight = char:FindFirstChild("Highlight") or Instance.new("Highlight", char)
+
+				if head and torso then
+					local distFromMe = (head.Position - Camera.CFrame.Position).Magnitude
+					local headPos, headOnScreen = Camera:WorldToViewportPoint(head.Position)
+					local torsoPos, torsoOnScreen = Camera:WorldToViewportPoint(torso.Position)
+					local fovDist = (Vector2.new(headPos.X, headPos.Y) - screenCenter).Magnitude
+
+					if tracer then
+						tracer.Visible = (tracersEnabled and torsoOnScreen and distFromMe <= maxDistance)
+						if tracer.Visible then
+							tracer.From = screenCenter
+							tracer.To = Vector2.new(torsoPos.X, torsoPos.Y)
+							tracer.Color = rgb
+						end
+					end
+
+					highlight.Enabled = chamsEnabled
+					highlight.FillColor = rgb
+
+					if headOnScreen and distFromMe <= maxDistance then
+						if getgenv().SoftLockEnabled then
+							if fovDist <= calculatedRadius and fovDist < shortestDist then
+								local valid = getValidHead(char)
+								if valid then shortestDist = fovDist bestHead = valid end
+							end
+						elseif getgenv().SilentAimEnabled then
+							if fovDist < shortestDist then
+								local valid = getValidHead(char)
+								if valid then shortestDist = fovDist bestHead = valid end
+							end
+						end
+					end
+				end
+			elseif tracer then tracer.Visible = false end
+		end
+		activeTargetPos = bestHead and bestHead.Position or nil
+	end)
+
+	local old
+	old = hookmetamethod(game, "__index", newcclosure(function(self, idx)
+		if (getgenv().SilentAimEnabled or getgenv().SoftLockEnabled) and activeTargetPos and not checkcaller() and idx == "ViewportSize" and self == Camera then
+			local pos, on = Camera:WorldToViewportPoint(activeTargetPos)
+			if on then return Vector2.new(pos.X * 2, pos.Y * 2) end
+		end
+		return old(self, idx)
+	end))
+
+	local VisualsSec = createCollapsibleSection("Visuals - Performance")
+	addToggle(VisualsSec, "Fullbright", false, function(v) Lighting.Brightness = v and 2 or 1 Lighting.ClockTime = v and 14 or 12 Lighting.GlobalShadows = not v end)
+
+	addActionButton(VisualsSec, "EXTREME FPS BOOST", function()
+		for _, v in pairs(workspace:GetDescendants()) do
+			if v:IsA("BasePart") and not v:IsAncestorOf(LocalPlayer.Character) then
+				v.Material = Enum.Material.SmoothPlastic
+			elseif v:IsA("Texture") or v:IsA("Decal") then
+				v:Destroy()
+			elseif v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Beam") or v:IsA("Fire") or v:IsA("Smoke") or v:IsA("Explosion") then
+				v.Enabled = false
+			end
+		end
+
+		for _, v in pairs(Lighting:GetChildren()) do
+			if v:IsA("PostProcessEffect") or v:IsA("BloomEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") or v:IsA("ColorCorrectionEffect") then
+				v.Enabled = false
+			end
+		end
+	end)
+end
+
+getgenv().LaunchLardylanHub = buildHub
+if getgenv().LardylanKeyUnlocked then
+	buildHub()
+end
